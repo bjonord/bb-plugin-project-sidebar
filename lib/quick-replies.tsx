@@ -7,6 +7,7 @@ export const QUICK_REPLIES = [
   { id: "push", text: "push", key: "p" },
   { id: "reply", text: "reply", key: "e" },
   { id: "approve", text: "approve", key: "a" },
+  { id: "post", text: "post", key: "t" },
 ] as const;
 
 export const QUICK_REPLY_SCOPES = ["thread"] as const;
