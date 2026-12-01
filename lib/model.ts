@@ -87,6 +87,8 @@ export type ProjectGroup = {
 
 export type SidebarModel = {
   incidentThreads: ThreadNode[];
+  /** Active private threads, counted whether or not they are hidden. */
+  privateCount: number;
   pinnedThreads: ThreadNode[];
   projects: ProjectGroup[];
   snoozed: { thread: PluginSidebarThread; snooze: Snooze }[];
@@ -145,7 +147,10 @@ export function buildModel(input: {
   now: number;
 }): SidebarModel {
   const { state, now } = input;
-  const visible = input.threads.filter((t) => !t.isHidden && !t.isArchived);
+  const privateProjectIds = new Set(input.projects.filter(sinksToBottom).map((p) => p.id));
+  const active = input.threads.filter((t) => !t.isHidden && !t.isArchived);
+  const privateCount = active.filter((t) => privateProjectIds.has(t.projectId)).length;
+  const visible = state.hidePrivate ? active.filter((t) => !privateProjectIds.has(t.projectId)) : active;
   const byId = new Map(visible.map((t) => [t.id, t]));
 
   const childrenByParent = new Map<string, PluginSidebarThread[]>();
@@ -214,6 +219,7 @@ export function buildModel(input: {
   const pinnedRank = new Map(pinnedProjects.map((id, index) => [id, index]));
   const projects: ProjectGroup[] = [];
   for (const project of input.projects) {
+    if (state.hidePrivate && privateProjectIds.has(project.id)) continue;
     const nodes = rootsByProject.get(project.id) ?? [];
     const pinned = pinnedRank.has(project.id);
     if (nodes.length === 0 && !pinned) continue;
@@ -279,7 +285,7 @@ export function buildModel(input: {
     .filter((t) => !hiddenBySnooze.has(t.id) && needsAttention(t))
     .sort((a, b) => b.latestAttentionAt - a.latestAttentionAt);
 
-  return { incidentThreads, pinnedThreads, projects, snoozed, attention, toWake };
+  return { incidentThreads, privateCount, pinnedThreads, projects, snoozed, attention, toWake };
 }
 
 /** Ids in the order they render; used to keep drag targets inside one container. */

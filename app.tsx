@@ -819,6 +819,23 @@ function ProjectSidebar(props: PluginThreadListProps) {
 
   return (
     <div className="flex flex-col px-2 pb-4 pt-1" data-project-sidebar="">
+      {model.privateCount > 0 || state.hidePrivate ? (
+        <div className="mb-1 flex justify-end">
+          <button
+            type="button"
+            onClick={() => void rpc.call("set_hide_private", { hidden: !state.hidePrivate })}
+            title={state.hidePrivate ? "Show private threads" : "Hide private threads"}
+            aria-pressed={state.hidePrivate}
+            className={cn(
+              "flex h-6 items-center gap-1 rounded-md px-2 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground",
+              state.hidePrivate && "bg-accent/60 text-foreground",
+            )}
+          >
+            <Icon name="EyeOff" className="size-3.5" />
+            {state.hidePrivate ? `Private hidden (${model.privateCount})` : "Hide private"}
+          </button>
+        </div>
+      ) : null}
       <AttentionBar ctx={ctx} attention={model.attention} />
       <IncidentSection ctx={ctx} nodes={model.incidentThreads} now={now} />
       {model.pinnedThreads.length > 0 ? (

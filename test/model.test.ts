@@ -64,4 +64,12 @@ ok(a.children.length === 0, "INCIDENT sub-thread leaves its parent");
 m = buildModel({ threads: [t("b"), t("c")], projects, state: st({ incidents: ["b"], snoozes: { b: { until: 5000, snoozedAt: 500, wasBusy: false } } }), now });
 ok(m.incidentThreads.length === 0 && m.snoozed.length === 1, "snoozed INCIDENT thread hides from the group");
 
+const priv = [project("pv", "private"), ...projects];
+const privThreads = [t("r", { projectId: "pv", isPinned: true }), t("s", { projectId: "pv", hasPendingInteraction: true }), t("c")];
+m = buildModel({ threads: privThreads, projects: priv, state: st({ hidePrivate: true, incidents: ["r"] }), now });
+ok(!m.projects.some((g) => g.project.id === "pv") && m.incidentThreads.length === 0 && m.attention.length === 0, "hidden private: gone from groups, INCIDENT and attention");
+ok(m.privateCount === 2, "hidden private still counted");
+m = buildModel({ threads: privThreads, projects: priv, state: st({ hidePrivate: false }), now });
+ok(m.projects.some((g) => g.project.id === "pv") && m.pinnedThreads.length === 1, "shown private: back in place");
+
 if (failures > 0) process.exit(1);

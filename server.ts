@@ -16,6 +16,7 @@ const stateSchema = z.object({
   collapsed: z.record(z.string(), z.boolean()),
   archivedLimit: archivedLimitSchema,
   incidents: z.array(z.string()),
+  hidePrivate: z.boolean(),
 });
 export type SidebarState = z.infer<typeof stateSchema>;
 export type Snooze = z.infer<typeof snoozeSchema>;
@@ -28,6 +29,7 @@ const EMPTY_STATE: SidebarState = {
   collapsed: {},
   archivedLimit: 10,
   incidents: [],
+  hidePrivate: false,
 };
 
 const id = z.string().min(1).max(200);
@@ -55,6 +57,10 @@ export const rpcContract = defineRpcContract({
   },
   set_collapsed: {
     input: z.object({ key: id, collapsed: z.boolean() }),
+    output: stateSchema,
+  },
+  set_hide_private: {
+    input: z.object({ hidden: z.boolean() }),
     output: stateSchema,
   },
   set_incidents: {
@@ -121,6 +127,10 @@ export default async function plugin(bb: BbPluginApi) {
       mutate((state) => {
         if (collapsed) state.collapsed[key] = true;
         else delete state.collapsed[key];
+      }),
+    set_hide_private: ({ hidden }) =>
+      mutate((state) => {
+        state.hidePrivate = hidden;
       }),
     set_incidents: ({ threadIds }) =>
       mutate((state) => {
