@@ -13,11 +13,14 @@ export const SNOOZE_CHOICES: readonly { id: SnoozeChoice; label: string }[] = [
 ];
 
 const MORNING_HOUR = 9;
+const LATE_NIGHT_END_HOUR = 5;
 
 export function snoozeUntil(choice: SnoozeChoice, now = new Date()): number {
   if (choice === "1h") return now.getTime() + 60 * 60 * 1000;
   const date = new Date(now);
-  date.setDate(date.getDate() + (choice === "tomorrow" ? 1 : 7));
+  // Before 05:00, "tomorrow" means the coming morning, not the day after.
+  const sameMorning = choice === "tomorrow" && now.getHours() < LATE_NIGHT_END_HOUR;
+  date.setDate(date.getDate() + (sameMorning ? 0 : choice === "tomorrow" ? 1 : 7));
   date.setHours(MORNING_HOUR, 0, 0, 0);
   return date.getTime();
 }

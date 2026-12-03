@@ -72,4 +72,13 @@ ok(m.privateCount === 2, "hidden private still counted");
 m = buildModel({ threads: privThreads, projects: priv, state: st({ hidePrivate: false }), now });
 ok(m.projects.some((g) => g.project.id === "pv") && m.pinnedThreads.length === 1, "shown private: back in place");
 
+const lateNight = new Date(snoozeUntil("tomorrow", new Date(2026, 11, 8, 0, 30)));
+ok(lateNight.getDate() === 8 && lateNight.getHours() === 9, "00:30 tomorrow wakes same day 09:00");
+const nearFive = new Date(snoozeUntil("tomorrow", new Date(2026, 11, 8, 4, 59)));
+ok(nearFive.getDate() === 8 && nearFive.getHours() === 9, "04:59 tomorrow wakes same day 09:00");
+const atFive = new Date(snoozeUntil("tomorrow", new Date(2026, 11, 8, 5, 0)));
+ok(atFive.getDate() === 9 && atFive.getHours() === 9, "05:00 tomorrow wakes next day 09:00");
+const weekLate = new Date(snoozeUntil("1w", new Date(2026, 11, 8, 0, 30)));
+ok(weekLate.getDate() === 15, "1 week unchanged at night");
+
 if (failures > 0) process.exit(1);
