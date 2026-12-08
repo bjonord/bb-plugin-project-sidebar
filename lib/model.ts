@@ -4,11 +4,12 @@ import type {
 } from "@get-bb/plugin-sdk/app";
 import type { SidebarState, Snooze } from "../server";
 
-export type SnoozeChoice = "1h" | "tomorrow" | "1w";
+export type SnoozeChoice = "1h" | "tomorrow" | "monday" | "1w";
 
 export const SNOOZE_CHOICES: readonly { id: SnoozeChoice; label: string }[] = [
   { id: "1h", label: "1 hour" },
   { id: "tomorrow", label: "Tomorrow" },
+  { id: "monday", label: "Monday" },
   { id: "1w", label: "1 week" },
 ];
 
@@ -18,6 +19,14 @@ const LATE_NIGHT_END_HOUR = 5;
 export function snoozeUntil(choice: SnoozeChoice, now = new Date()): number {
   if (choice === "1h") return now.getTime() + 60 * 60 * 1000;
   const date = new Date(now);
+  if (choice === "monday") {
+    // The next Monday 09:00 still ahead, so Monday before 09:00 means today.
+    const daysAhead = (1 - now.getDay() + 7) % 7;
+    date.setDate(date.getDate() + daysAhead);
+    date.setHours(MORNING_HOUR, 0, 0, 0);
+    if (date.getTime() <= now.getTime()) date.setDate(date.getDate() + 7);
+    return date.getTime();
+  }
   // Before 05:00, "tomorrow" means the coming morning, not the day after.
   const sameMorning = choice === "tomorrow" && now.getHours() < LATE_NIGHT_END_HOUR;
   date.setDate(date.getDate() + (sameMorning ? 0 : choice === "tomorrow" ? 1 : 7));

@@ -81,4 +81,16 @@ ok(atFive.getDate() === 9 && atFive.getHours() === 9, "05:00 tomorrow wakes next
 const weekLate = new Date(snoozeUntil("1w", new Date(2026, 11, 8, 0, 30)));
 ok(weekLate.getDate() === 15, "1 week unchanged at night");
 
+const mon = (d: Date) => new Date(snoozeUntil("monday", d));
+let r = mon(new Date(2026, 11, 8, 14, 0));
+ok(r.getDay() === 1 && r.getDate() === 14 && r.getHours() === 9, "Tuesday afternoon -> next Monday 09:00");
+r = mon(new Date(2026, 11, 13, 23, 0));
+ok(r.getDate() === 14 && r.getHours() === 9, "Sunday night -> Monday 09:00 next day");
+r = mon(new Date(2026, 11, 14, 8, 0));
+ok(r.getDate() === 14 && r.getHours() === 9, "Monday 08:00 -> same Monday 09:00");
+r = mon(new Date(2026, 11, 14, 9, 0));
+ok(r.getDate() === 21, "Monday 09:00 -> following Monday");
+r = mon(new Date(2026, 11, 26, 10, 0));
+ok(r.getMonth() === 11 && r.getDate() === 28, "Saturday -> Monday across month days");
+
 if (failures > 0) process.exit(1);
