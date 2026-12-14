@@ -157,10 +157,13 @@ export function buildModel(input: {
   projects: readonly PluginSidebarProject[];
   state: SidebarState;
   now: number;
+  /** Threads shown in the review requests section instead of under their project. */
+  reviewThreadIds?: ReadonlySet<string>;
 }): SidebarModel {
   const { state, now } = input;
+  const reviewThreadIds = input.reviewThreadIds ?? new Set<string>();
   const privateProjectIds = new Set(input.projects.filter(sinksToBottom).map((p) => p.id));
-  const active = input.threads.filter((t) => !t.isHidden && !t.isArchived);
+  const active = input.threads.filter((t) => !t.isHidden && !t.isArchived && !reviewThreadIds.has(t.id));
   const privateCount = active.filter((t) => privateProjectIds.has(t.projectId)).length;
   const visible = state.hidePrivate ? active.filter((t) => !privateProjectIds.has(t.projectId)) : active;
   const byId = new Map(visible.map((t) => [t.id, t]));

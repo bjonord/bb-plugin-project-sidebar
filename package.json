@@ -8,7 +8,7 @@
   },
   "bb": {
     "name": "Project Sidebar",
-    "description": "Groups bb threads by project and shared workspace, with snooze (1 hour, tomorrow, 1 week) and a recently archived list.",
+    "description": "Groups bb threads by project and shared workspace, with snooze, an incident group, review requests reviewed by agents, and a recently archived list.",
     "branding": {
       "icon": "LayoutList"
     },

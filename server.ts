@@ -34,6 +34,28 @@ const EMPTY_STATE: SidebarState = {
 
 const id = z.string().min(1).max(200);
 
+const reviewSchema = z.object({
+  key: z.string().max(300),
+  repo: z.string().max(200),
+  number: z.number().int(),
+  title: z.string().max(500),
+  url: z.string().max(500),
+  author: z.string().max(100),
+  deps: z.boolean(),
+  threadId: z.string().max(200).nullable(),
+  requestedAt: z.string().max(40).nullable(),
+});
+const verdictSchema = z.enum(["approve", "comments", "changes", "discuss"]);
+const reviewsSchema = z.object({
+  fetchedAt: z.string().max(40).nullable(),
+  items: z.array(reviewSchema).max(500),
+  verdicts: z.record(z.string(), verdictSchema),
+});
+export type ReviewItem = z.infer<typeof reviewSchema>;
+export type ReviewVerdict = z.infer<typeof verdictSchema>;
+export type ReviewsState = z.infer<typeof reviewsSchema>;
+const EMPTY_REVIEWS: ReviewsState = { fetchedAt: null, items: [], verdicts: {} };
+
 export const rpcContract = defineRpcContract({
   state_get: { input: z.null(), output: stateSchema },
   snooze: {
@@ -71,10 +93,21 @@ export const rpcContract = defineRpcContract({
     input: z.object({ limit: archivedLimitSchema }),
     output: stateSchema,
   },
+  reviews_get: { input: z.null(), output: reviewsSchema },
+  reviews_set: {
+    input: z.object({ fetchedAt: z.string().max(40), items: z.array(reviewSchema).max(500) }),
+    output: reviewsSchema,
+  },
+  reviews_set_verdict: {
+    input: z.object({ key: z.string().max(300), verdict: verdictSchema }),
+    output: reviewsSchema,
+  },
 });
 
 export const STATE_CHANGED = "state-changed";
+export const REVIEWS_CHANGED = "reviews-changed";
 const KEY = "sidebar-state";
+const REVIEWS_KEY = "review-queue";
 
 export default async function plugin(bb: BbPluginApi) {
   let queue: Promise<unknown> = Promise.resolve();
@@ -99,6 +132,25 @@ export default async function plugin(bb: BbPluginApi) {
       return state;
     });
     queue = next.catch(() => undefined);
+    return next;
+  }
+
+  async function readReviews(): Promise<ReviewsState> {
+    const raw = await bb.storage.kv.get<Record<string, unknown>>(REVIEWS_KEY);
+    const parsed = reviewsSchema.safeParse({ ...EMPTY_REVIEWS, ...(raw ?? {}) });
+    return parsed.success ? parsed.data : structuredClone(EMPTY_REVIEWS);
+  }
+
+  let reviewQueue: Promise<unknown> = Promise.resolve();
+  function mutateReviews(change: (reviews: ReviewsState) => void): Promise<ReviewsState> {
+    const next = reviewQueue.then(async () => {
+      const reviews = await readReviews();
+      change(reviews);
+      await bb.storage.kv.set(REVIEWS_KEY, reviews);
+      bb.realtime.publish(REVIEWS_CHANGED, {});
+      return reviews;
+    });
+    reviewQueue = next.catch(() => undefined);
     return next;
   }
 
@@ -139,6 +191,22 @@ export default async function plugin(bb: BbPluginApi) {
     set_archived_limit: ({ limit }) =>
       mutate((state) => {
         state.archivedLimit = limit;
+      }),
+    reviews_get: () => readReviews(),
+    // Written by the review automation after each refresh; drops verdicts of PRs that left the queue.
+    reviews_set: ({ fetchedAt, items }) =>
+      mutateReviews((reviews) => {
+        reviews.fetchedAt = fetchedAt;
+        reviews.items = items;
+        const keys = new Set(items.map((item) => item.key));
+        for (const key of Object.keys(reviews.verdicts)) {
+          if (!keys.has(key)) delete reviews.verdicts[key];
+        }
+      }),
+    // Written by a review thread once it has a verdict.
+    reviews_set_verdict: ({ key, verdict }) =>
+      mutateReviews((reviews) => {
+        reviews.verdicts[key] = verdict;
       }),
   });
 }

@@ -45,9 +45,9 @@ import {
   type SnoozeChoice,
   type ThreadNode,
 } from "@/lib/model";
-import { useNow, useSidebarState } from "@/lib/state";
+import { useNow, useReviews, useSidebarState } from "@/lib/state";
 import { QUICK_REPLIES, QUICK_REPLY_SCOPES, QuickReplyButtons, sendQuickReply } from "@/lib/quick-replies";
-import type { ArchivedLimit, rpcContract, SidebarState } from "./server";
+import type { ArchivedLimit, ReviewItem, ReviewsState, ReviewVerdict, rpcContract, SidebarState } from "./server";
 import type { useRpc } from "@get-bb/plugin-sdk/app";
 
 type Rpc = ReturnType<typeof useRpc<typeof rpcContract>>;
@@ -674,6 +674,166 @@ function IncidentSection(props: { ctx: Ctx; nodes: ThreadNode[]; now: number }) 
   );
 }
 
+const VERDICTS: Record<ReviewVerdict, { label: string; className: string }> = {
+  approve: { label: "Approve", className: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
+  comments: { label: "Comments", className: "bg-sky-500/15 text-sky-700 dark:text-sky-300" },
+  changes: { label: "Changes", className: "bg-red-500/15 text-red-600 dark:text-red-300" },
+  discuss: { label: "Discuss", className: "bg-amber-500/15 text-amber-700 dark:text-amber-300" },
+};
+
+function ReviewRow(props: {
+  ctx: Ctx;
+  icon: string;
+  title: string;
+  subtitle: string;
+  url: string;
+  threadId: string | null;
+  verdict: ReviewVerdict | undefined;
+  now: number;
+  requestedAt: string | null;
+  indent?: boolean;
+  leading?: ReactNode;
+}) {
+  const navigate = useBbNavigate();
+  const thread = props.threadId === null ? undefined : props.ctx.threadsById.get(props.threadId);
+  const isActive = thread !== undefined && thread.id === props.ctx.activeThreadId;
+  const busy = thread !== undefined && isBusy(thread);
+  const verdict = props.verdict === undefined ? null : VERDICTS[props.verdict];
+  const open = () => {
+    if (thread !== undefined) {
+      navigate.toThread(thread.id);
+      props.ctx.onNavigate();
+    } else {
+      window.open(props.url, "_blank", "noopener");
+    }
+  };
+  return (
+    <li
+      className={cn(
+        "group/row relative flex h-7 cursor-pointer items-center gap-1.5 rounded-md pr-1.5 text-[13px] hover:bg-accent/60",
+        props.indent ? "pl-7" : "pl-2",
+        isActive && "bg-primary/15 ring-1 ring-primary/30",
+      )}
+      onClick={open}
+      title={`${props.subtitle}: ${props.title}${thread === undefined ? " (no review thread yet, opens GitHub)" : ""}`}
+    >
+      {isActive ? <span className="absolute inset-y-1 left-0 w-[3px] rounded-full bg-primary" /> : null}
+      {props.leading}
+      <Icon
+        name={busy ? "Loader2" : props.icon}
+        className={cn("size-3.5 shrink-0 text-muted-foreground", busy && "animate-spin")}
+      />
+      <span className="min-w-0 flex-1 truncate">{props.title}</span>
+      {verdict === null ? null : (
+        <span className={cn("shrink-0 rounded px-1 text-[10px] font-medium", verdict.className)}>{verdict.label}</span>
+      )}
+      {props.requestedAt === null ? null : (
+        <span className="shrink-0 text-[11px] text-muted-foreground group-hover/row:hidden">
+          {relativeTime(Date.parse(props.requestedAt), props.now)}
+        </span>
+      )}
+      <a
+        href={props.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(event) => event.stopPropagation()}
+        className="hidden shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground group-hover/row:block"
+        title="Open on GitHub"
+      >
+        <Icon name="ExternalLink" className="size-3.5" />
+      </a>
+    </li>
+  );
+}
+
+function ReviewSection(props: { ctx: Ctx; reviews: ReviewsState | null; now: number }) {
+  const [depsOpen, setDepsOpen] = useState(false);
+  if (props.reviews === null || props.reviews.items.length === 0) return null;
+  const { items, verdicts, fetchedAt } = props.reviews;
+  const prs = items.filter((item) => !item.deps);
+  const deps = items.filter((item) => item.deps);
+  const depsThreadId = deps.map((item) => item.threadId).filter((id): id is string => id !== null).at(-1) ?? null;
+  const collapseKey = "section:reviews";
+  const collapsed = props.ctx.state.collapsed[collapseKey] === true;
+  const label = (item: ReviewItem) => `${item.repo.split("/").at(-1)}#${item.number}`;
+  return (
+    <section className="mb-2">
+      <button
+        type="button"
+        className="flex h-7 w-full items-center gap-1 px-1 text-left text-xs font-medium text-muted-foreground"
+        onClick={() => void props.ctx.rpc.call("set_collapsed", { key: collapseKey, collapsed: !collapsed })}
+        title={fetchedAt === null ? undefined : `Checked ${relativeTime(Date.parse(fetchedAt), props.now)} ago`}
+      >
+        <Icon name="ChevronRight" className={cn("size-3.5 transition-transform", !collapsed && "rotate-90")} />
+        <Icon name="GitPullRequest" className="size-3.5" />
+        <span className="flex-1">Review requests</span>
+        <span className="font-normal">{items.length}</span>
+      </button>
+      {collapsed ? null : (
+        <ul className="flex flex-col">
+          {prs.map((item) => (
+            <ReviewRow
+              key={item.key}
+              ctx={props.ctx}
+              icon="GitPullRequest"
+              title={item.title}
+              subtitle={`${label(item)} by ${item.author}`}
+              url={item.url}
+              threadId={item.threadId}
+              verdict={verdicts[item.key]}
+              requestedAt={item.requestedAt}
+              now={props.now}
+            />
+          ))}
+          {deps.length === 0 ? null : (
+            <ReviewRow
+              ctx={props.ctx}
+              icon="Package"
+              title={`Dependency bumps (${deps.length})`}
+              subtitle="Batched review"
+              url={`https://github.com/pulls/review-requested`}
+              threadId={depsThreadId}
+              verdict={undefined}
+              requestedAt={null}
+              now={props.now}
+              leading={
+                <button
+                  type="button"
+                  className="-ml-1 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setDepsOpen(!depsOpen);
+                  }}
+                  title={depsOpen ? "Hide the bumps" : "List the bumps"}
+                >
+                  <Icon name="ChevronRight" className={cn("size-3 transition-transform", depsOpen && "rotate-90")} />
+                </button>
+              }
+            />
+          )}
+          {depsOpen
+            ? deps.map((item) => (
+                <ReviewRow
+                  key={item.key}
+                  ctx={props.ctx}
+                  icon="Package"
+                  title={`${label(item)} ${item.title.replace(/^\w+\(deps\):\s*/i, "")}`}
+                  subtitle={`${label(item)} by ${item.author}`}
+                  url={item.url}
+                  threadId={null}
+                  verdict={verdicts[item.key]}
+                  requestedAt={item.requestedAt}
+                  now={props.now}
+                  indent
+                />
+              ))
+            : null}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function AttentionBar(props: { ctx: Ctx; attention: PluginSidebarThread[] }) {
   const navigate = useBbNavigate();
   const count = props.attention.length;
@@ -704,7 +864,12 @@ function AttentionBar(props: { ctx: Ctx; attention: PluginSidebarThread[] }) {
 function ProjectSidebar(props: PluginThreadListProps) {
   const { status, threads, projects } = useSidebarThreads();
   const { rpc, state } = useSidebarState();
+  const reviews = useReviews();
   const sdk = useSdk();
+  const reviewThreadIds = useMemo(
+    () => new Set((reviews?.items ?? []).map((item) => item.threadId).filter((id): id is string => id !== null)),
+    [reviews],
+  );
   const nextExpiry = useMemo(() => {
     if (state === null) return null;
     const untils = Object.values(state.snoozes).map((s) => s.until);
@@ -714,8 +879,8 @@ function ProjectSidebar(props: PluginThreadListProps) {
 
   const threadsById = useMemo(() => new Map(threads.map((t) => [t.id, t])), [threads]);
   const model = useMemo(
-    () => (state === null ? null : buildModel({ threads, projects, state, now })),
-    [threads, projects, state, now],
+    () => (state === null ? null : buildModel({ threads, projects, state, now, reviewThreadIds })),
+    [threads, projects, state, now, reviewThreadIds],
   );
 
   const wakeSent = useRef(new Set<string>());
@@ -838,6 +1003,7 @@ function ProjectSidebar(props: PluginThreadListProps) {
       ) : null}
       <AttentionBar ctx={ctx} attention={model.attention} />
       <IncidentSection ctx={ctx} nodes={model.incidentThreads} now={now} />
+      <ReviewSection ctx={ctx} reviews={reviews} now={now} />
       {model.pinnedThreads.length > 0 ? (
         <section>
           <div className="flex h-7 items-center gap-1 px-1 text-xs font-medium text-muted-foreground">

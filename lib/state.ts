@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
-import type { rpcContract, SidebarState } from "../server";
+import type { ReviewsState, rpcContract, SidebarState } from "../server";
 
 export const STATE_CHANGED = "state-changed";
 
@@ -32,4 +32,19 @@ export function useNow(intervalMs: number, nextAt: number | null): number {
     return () => window.clearTimeout(id);
   }, [nextAt]);
   return now;
+}
+
+export const REVIEWS_CHANGED = "reviews-changed";
+
+export function useReviews() {
+  const rpc = useRpc<typeof rpcContract>();
+  const [reviews, setReviews] = useState<ReviewsState | null>(null);
+  const refetch = useCallback(() => {
+    rpc.call("reviews_get", null).then(setReviews, () => undefined);
+  }, [rpc]);
+  useEffect(() => {
+    refetch();
+  }, [refetch]);
+  useRealtime(REVIEWS_CHANGED, refetch);
+  return reviews;
 }
