@@ -1,7 +1,7 @@
 // Review-request automation for the Project Sidebar plugin.
 //
-// Each run: refreshes `bb review-queue` (requests to you, re-reviews and
-// your own team's PRs), spawns one review thread per new PR
+// Each run: refreshes `bb review-queue` (PRs from your team, requested from you
+// directly, and dependency bumps), spawns one review thread per new PR
 // (at most REVIEW_MAX_NEW a run), batches new dependency bumps into one
 // thread, asks an existing review thread to re-review when the PR gets new
 // commits, then pushes the queue to the sidebar's "Review requests" section.
@@ -22,13 +22,13 @@ const REASONING = process.env.REVIEW_REASONING || "high";
 const MAX_NEW = Number(process.env.REVIEW_MAX_NEW || 5);
 const STATE_FILE = join(process.cwd(), "review-requests-state.json");
 const DRY = process.argv.includes("--dry-run");
-// Broad team requests (CODEOWNERS on platform, ember, ...) are skipped unless REVIEW_INCLUDE_TEAM=1.
-const INCLUDE_TEAM = process.env.REVIEW_INCLUDE_TEAM === "1";
-const wanted = (pr) => INCLUDE_TEAM || pr.requestedVia !== "team" || pr.fromTeammate;
 
 const DEP_AUTHORS = new Set(["vulnset-tt", "dependabot", "dependabot[bot]", "renovate", "renovate[bot]"]);
 const isDeps = (pr) =>
   DEP_AUTHORS.has(pr.author) || /^(fix|chore|build)\(deps/i.test(pr.title) || /^bump /i.test(pr.title);
+// Only PRs from Björn's own team, PRs requested from him directly, and dependency
+// bumps. Team-wide CODEOWNERS pings and re-review requests stay manual.
+const wanted = (pr) => isDeps(pr) || pr.requestedVia === "you" || pr.fromTeammate;
 const keyOf = (pr) => `${pr.repo}#${pr.number}`;
 const short = (pr) => `${pr.repo.split("/").at(-1)}#${pr.number}`;
 
