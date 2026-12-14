@@ -681,12 +681,31 @@ const VERDICTS: Record<ReviewVerdict, { label: string; className: string }> = {
   discuss: { label: "Discuss", className: "bg-amber-500/15 text-amber-700 dark:text-amber-300" },
 };
 
+const REVIEW_DASHBOARD = "/plugins/review-queue/queue";
+
+function dashboardPath(item: { repo: string; number: number } | null): string {
+  if (item === null) return REVIEW_DASHBOARD;
+  return `${REVIEW_DASHBOARD}/pr/${item.repo.split("/").map(encodeURIComponent).join("/")}/${item.number}`;
+}
+
+// The plugin SDK only navigates to a plugin's own panels, so open the review-queue
+// plugin's dashboard by pushing its route the way bb's router does, then letting the
+// router pick it up from a popstate event.
+function openDashboard(path: string, onNavigate: () => void) {
+  const previous = window.history.state as { idx?: number } | null;
+  const idx = typeof previous?.idx === "number" ? previous.idx + 1 : 0;
+  const state = { usr: null, key: Math.random().toString(36).slice(2, 10), idx };
+  window.history.pushState(state, "", path);
+  window.dispatchEvent(new PopStateEvent("popstate", { state }));
+  onNavigate();
+}
+
 function ReviewRow(props: {
   ctx: Ctx;
   icon: string;
   title: string;
   subtitle: string;
-  url: string;
+  dashboard: string;
   threadId: string | null;
   verdict: ReviewVerdict | undefined;
   now: number;
@@ -704,7 +723,7 @@ function ReviewRow(props: {
       navigate.toThread(thread.id);
       props.ctx.onNavigate();
     } else {
-      window.open(props.url, "_blank", "noopener");
+      openDashboard(props.dashboard, props.ctx.onNavigate);
     }
   };
   return (
@@ -715,7 +734,7 @@ function ReviewRow(props: {
         isActive && "bg-primary/15 ring-1 ring-primary/30",
       )}
       onClick={open}
-      title={`${props.subtitle}: ${props.title}${thread === undefined ? " (no review thread yet, opens GitHub)" : ""}`}
+      title={`${props.subtitle}: ${props.title}${thread === undefined ? " (no review thread yet, opens the review dashboard)" : ""}`}
     >
       {isActive ? <span className="absolute inset-y-1 left-0 w-[3px] rounded-full bg-primary" /> : null}
       {props.leading}
@@ -733,14 +752,16 @@ function ReviewRow(props: {
         </span>
       )}
       <a
-        href={props.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={(event) => event.stopPropagation()}
+        href={props.dashboard}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          openDashboard(props.dashboard, props.ctx.onNavigate);
+        }}
         className="hidden shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground group-hover/row:block"
-        title="Open on GitHub"
+        title="Open in the review dashboard"
       >
-        <Icon name="ExternalLink" className="size-3.5" />
+        <Icon name="LayoutDashboard" className="size-3.5" />
       </a>
     </li>
   );
@@ -778,7 +799,7 @@ function ReviewSection(props: { ctx: Ctx; reviews: ReviewsState | null; now: num
               icon="GitPullRequest"
               title={item.title}
               subtitle={`${label(item)} by ${item.author}`}
-              url={item.url}
+              dashboard={dashboardPath(item)}
               threadId={item.threadId}
               verdict={verdicts[item.key]}
               requestedAt={item.requestedAt}
@@ -791,7 +812,7 @@ function ReviewSection(props: { ctx: Ctx; reviews: ReviewsState | null; now: num
               icon="Package"
               title={`Dependency bumps (${deps.length})`}
               subtitle="Batched review"
-              url={`https://github.com/pulls/review-requested`}
+              dashboard={dashboardPath(null)}
               threadId={depsThreadId}
               verdict={undefined}
               requestedAt={null}
@@ -819,7 +840,7 @@ function ReviewSection(props: { ctx: Ctx; reviews: ReviewsState | null; now: num
                   icon="Package"
                   title={`${label(item)} ${item.title.replace(/^\w+\(deps\):\s*/i, "")}`}
                   subtitle={`${label(item)} by ${item.author}`}
-                  url={item.url}
+                  dashboard={dashboardPath(item)}
                   threadId={null}
                   verdict={verdicts[item.key]}
                   requestedAt={item.requestedAt}
