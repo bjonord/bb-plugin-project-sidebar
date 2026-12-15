@@ -26,9 +26,9 @@ const DRY = process.argv.includes("--dry-run");
 const DEP_AUTHORS = new Set(["vulnset-tt", "dependabot", "dependabot[bot]", "renovate", "renovate[bot]"]);
 const isDeps = (pr) =>
   DEP_AUTHORS.has(pr.author) || /^(fix|chore|build)\(deps/i.test(pr.title) || /^bump /i.test(pr.title);
-// Only PRs from Björn's own team, PRs requested from him directly, and dependency
-// bumps. Team-wide CODEOWNERS pings and re-review requests stay manual.
-const wanted = (pr) => isDeps(pr) || pr.requestedVia === "you" || pr.fromTeammate;
+// Only PRs that ask for me by name (incl. re-requests) and dependency bumps. Team
+// requests are left to the review dashboard, even from teammates or Pippi.
+const wanted = (pr) => isDeps(pr) || pr.requestedVia === "you";
 const keyOf = (pr) => `${pr.repo}#${pr.number}`;
 const short = (pr) => `${pr.repo.split("/").at(-1)}#${pr.number}`;
 
