@@ -99,10 +99,23 @@ export const rpcContract = defineRpcContract({
     output: reviewsSchema,
   },
   reviews_set_verdict: {
-    input: z.object({ key: z.string().max(300), verdict: verdictSchema }),
+    input: z.object({ key: z.string().max(300), verdict: z.string().max(200) }),
     output: reviewsSchema,
   },
 });
+
+// Review threads phrase verdicts freely ("Request changes", "LGTM", "approve with nits"),
+// so map them onto the four badges instead of rejecting the call.
+export function normalizeVerdict(raw: string): ReviewVerdict | null {
+  const text = raw.toLowerCase().replace(/[^a-z]+/g, " ").trim();
+  const exact = verdictSchema.safeParse(text);
+  if (exact.success) return exact.data;
+  if (/\b(request|requested|requesting)?\s*changes?\b|\bblock|\breject|do not merge|\bnope\b/.test(text)) return "changes";
+  if (/\b(discuss|discussion|question|questions|unsure|unclear|talk)\b/.test(text)) return "discuss";
+  if (/\b(with|plus) (comments?|nits?|suggestions?)\b|\bnits?\b|\bcomments?\b|\bcommented\b|\bsuggestions?\b/.test(text)) return "comments";
+  if (/\b(approve|approved|approval|lgtm|ship|safe|merge)\b/.test(text)) return "approve";
+  return null;
+}
 
 export const STATE_CHANGED = "state-changed";
 export const REVIEWS_CHANGED = "reviews-changed";
@@ -204,10 +217,14 @@ export default async function plugin(bb: BbPluginApi) {
         }
       }),
     // Written by a review thread once it has a verdict.
-    reviews_set_verdict: ({ key, verdict }) =>
-      mutateReviews((reviews) => {
+    reviews_set_verdict: ({ key, verdict: raw }) => {
+      const verdict = normalizeVerdict(raw);
+      if (verdict === null)
+        throw new Error(`Unknown verdict "${raw}". Use one of: approve, comments, changes, discuss.`);
+      return mutateReviews((reviews) => {
         reviews.verdicts[key] = verdict;
-      }),
+      });
+    },
   });
 
   // The review automation only runs hourly, but the review-queue plugin knows within
