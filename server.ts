@@ -209,4 +209,47 @@ export default async function plugin(bb: BbPluginApi) {
         reviews.verdicts[key] = verdict;
       }),
   });
+
+  // The review automation only runs hourly, but the review-queue plugin knows within
+  // a minute when a PR leaves the queue (approved, merged, closed, request removed).
+  // Follow it so the sidebar drops those rows without waiting for the next run.
+  const queueSchema = z.object({
+    fetchedAt: z.string().nullable(),
+    error: z.string().nullable(),
+    pullRequests: z.array(z.object({ repo: z.string(), number: z.number() }).passthrough()),
+  }).passthrough();
+
+  async function followQueue(signal: AbortSignal) {
+    const queue = await bb.sdk.plugins.callRpc({
+      pluginId: "review-queue",
+      method: "queue_get",
+      input: null,
+      outputSchema: queueSchema,
+      signal,
+    });
+    if (queue.fetchedAt === null || queue.error !== null) return;
+    const open = new Set(queue.pullRequests.map((pr) => `${pr.repo}#${pr.number}`));
+    const current = await readReviews();
+    if (current.items.every((item) => open.has(item.key))) return;
+    await mutateReviews((reviews) => {
+      reviews.items = reviews.items.filter((item) => open.has(item.key));
+      for (const key of Object.keys(reviews.verdicts)) {
+        if (!open.has(key)) delete reviews.verdicts[key];
+      }
+    });
+  }
+
+  bb.background.service("follow-review-queue", {
+    async start(signal) {
+      while (!signal.aborted) {
+        await followQueue(signal).catch((error: unknown) => {
+          if (!signal.aborted) bb.log.warn(`review queue sync failed: ${String(error)}`);
+        });
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 30_000);
+          signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+        });
+      }
+    },
+  });
 }
