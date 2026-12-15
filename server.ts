@@ -44,17 +44,38 @@ const reviewSchema = z.object({
   deps: z.boolean(),
   threadId: z.string().max(200).nullable(),
   requestedAt: z.string().max(40).nullable(),
+  updatedAt: z.string().max(40).nullable().default(null),
+  lastCommitAt: z.string().max(40).nullable().default(null),
 });
 const verdictSchema = z.enum(["approve", "comments", "changes", "discuss"]);
 const reviewsSchema = z.object({
   fetchedAt: z.string().max(40).nullable(),
   items: z.array(reviewSchema).max(500),
   verdicts: z.record(z.string(), verdictSchema),
+  // A dismissed PR stays hidden until it is re-requested or gets new commits.
+  dismissed: z
+    .record(
+      z.string(),
+      z.object({ requestedAt: z.string().nullable(), lastCommitAt: z.string().nullable(), at: z.number() }),
+    )
+    .default({}),
 });
 export type ReviewItem = z.infer<typeof reviewSchema>;
 export type ReviewVerdict = z.infer<typeof verdictSchema>;
 export type ReviewsState = z.infer<typeof reviewsSchema>;
-const EMPTY_REVIEWS: ReviewsState = { fetchedAt: null, items: [], verdicts: {} };
+const EMPTY_REVIEWS: ReviewsState = { fetchedAt: null, items: [], verdicts: {}, dismissed: {} };
+
+function resurfaced(item: ReviewItem, mark: ReviewsState["dismissed"][string]): boolean {
+  return item.requestedAt !== mark.requestedAt || item.lastCommitAt !== mark.lastCommitAt;
+}
+
+/** The rows the sidebar shows: everything except PRs dismissed since their last re-request or push. */
+export function visibleItems(reviews: ReviewsState): ReviewItem[] {
+  return reviews.items.filter((item) => {
+    const mark = reviews.dismissed[item.key];
+    return mark === undefined || resurfaced(item, mark);
+  });
+}
 
 export const rpcContract = defineRpcContract({
   state_get: { input: z.null(), output: stateSchema },
@@ -96,6 +117,10 @@ export const rpcContract = defineRpcContract({
   reviews_get: { input: z.null(), output: reviewsSchema },
   reviews_set: {
     input: z.object({ fetchedAt: z.string().max(40), items: z.array(reviewSchema).max(500) }),
+    output: reviewsSchema,
+  },
+  reviews_dismiss: {
+    input: z.object({ keys: z.array(z.string().max(300)).min(1).max(500) }),
     output: reviewsSchema,
   },
   reviews_set_verdict: {
@@ -184,11 +209,11 @@ export default async function plugin(bb: BbPluginApi) {
   function mutateReviews(change: (reviews: ReviewsState) => void): Promise<ReviewsState> {
     const next = reviewQueue.then(async () => {
       const reviews = await readReviews();
-      const before = new Set(reviews.items.map((item) => item.threadId).filter((t): t is string => t !== null));
+      const before = new Set(visibleItems(reviews).map((item) => item.threadId).filter((t): t is string => t !== null));
       change(reviews);
       await bb.storage.kv.set(REVIEWS_KEY, reviews);
       bb.realtime.publish(REVIEWS_CHANGED, {});
-      const after = new Set(reviews.items.map((item) => item.threadId).filter((t): t is string => t !== null));
+      const after = new Set(visibleItems(reviews).map((item) => item.threadId).filter((t): t is string => t !== null));
       for (const threadId of before) if (!after.has(threadId)) retiring.add(threadId);
       for (const threadId of after) retiring.delete(threadId);
       if (retiring.size > 0) void retireThreads();
@@ -236,7 +261,20 @@ export default async function plugin(bb: BbPluginApi) {
       mutate((state) => {
         state.archivedLimit = limit;
       }),
-    reviews_get: () => readReviews(),
+    reviews_get: async () => {
+      const reviews = await readReviews();
+      return { ...reviews, items: visibleItems(reviews) };
+    },
+    reviews_dismiss: async ({ keys }) => {
+      const reviews = await mutateReviews((reviews) => {
+        const at = Date.now();
+        for (const item of reviews.items) {
+          if (!keys.includes(item.key)) continue;
+          reviews.dismissed[item.key] = { requestedAt: item.requestedAt, lastCommitAt: item.lastCommitAt, at };
+        }
+      });
+      return { ...reviews, items: visibleItems(reviews) };
+    },
     // Written by the review automation after each refresh; drops verdicts of PRs that left the queue.
     reviews_set: ({ fetchedAt, items }) =>
       mutateReviews((reviews) => {
@@ -245,6 +283,10 @@ export default async function plugin(bb: BbPluginApi) {
         const keys = new Set(items.map((item) => item.key));
         for (const key of Object.keys(reviews.verdicts)) {
           if (!keys.has(key)) delete reviews.verdicts[key];
+        }
+        for (const [key, mark] of Object.entries(reviews.dismissed)) {
+          const item = items.find((candidate) => candidate.key === key);
+          if (item === undefined || resurfaced(item, mark)) delete reviews.dismissed[key];
         }
       }),
     // Written by a review thread once it has a verdict.
@@ -283,6 +325,9 @@ export default async function plugin(bb: BbPluginApi) {
       reviews.items = reviews.items.filter((item) => open.has(item.key));
       for (const key of Object.keys(reviews.verdicts)) {
         if (!open.has(key)) delete reviews.verdicts[key];
+      }
+      for (const key of Object.keys(reviews.dismissed)) {
+        if (!open.has(key)) delete reviews.dismissed[key];
       }
     });
   }

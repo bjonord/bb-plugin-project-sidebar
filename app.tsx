@@ -712,6 +712,9 @@ function ReviewRow(props: {
   requestedAt: string | null;
   indent?: boolean;
   leading?: ReactNode;
+  /** Last activity (ms) when the PR has been quiet for QUIET_MS or more. */
+  quietSince?: number | null;
+  onDismiss?: () => void;
 }) {
   const navigate = useBbNavigate();
   const thread = props.threadId === null ? undefined : props.ctx.threadsById.get(props.threadId);
@@ -734,7 +737,7 @@ function ReviewRow(props: {
         isActive && "bg-primary/15 ring-1 ring-primary/30",
       )}
       onClick={open}
-      title={`${props.subtitle}: ${props.title}${thread === undefined ? " (no review thread yet, opens the review dashboard)" : ""}`}
+      title={`${props.subtitle}: ${props.title}${thread === undefined ? " (no review thread yet, opens the review dashboard)" : ""}${props.quietSince != null ? ` (no activity for ${relativeTime(props.quietSince, props.now)})` : ""}`}
     >
       {isActive ? <span className="absolute inset-y-1 left-0 w-[3px] rounded-full bg-primary" /> : null}
       {props.leading}
@@ -742,14 +745,33 @@ function ReviewRow(props: {
         name={busy ? "Loader2" : props.icon}
         className={cn("size-3.5 shrink-0 text-muted-foreground", busy && "animate-spin")}
       />
-      <span className="min-w-0 flex-1 truncate">{props.title}</span>
+      <span className={cn("min-w-0 flex-1 truncate", props.quietSince != null && "text-muted-foreground")}>
+        {props.title}
+      </span>
       {verdict === null ? null : (
         <span className={cn("shrink-0 rounded px-1 text-[10px] font-medium", verdict.className)}>{verdict.label}</span>
       )}
-      {props.requestedAt === null ? null : (
+      {props.quietSince != null ? (
+        <span className="shrink-0 text-[11px] text-amber-600 group-hover/row:hidden dark:text-amber-400">
+          {relativeTime(props.quietSince, props.now)} quiet
+        </span>
+      ) : props.requestedAt === null ? null : (
         <span className="shrink-0 text-[11px] text-muted-foreground group-hover/row:hidden">
           {relativeTime(Date.parse(props.requestedAt), props.now)}
         </span>
+      )}
+      {props.onDismiss === undefined ? null : (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            props.onDismiss?.();
+          }}
+          className="hidden shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground group-hover/row:block"
+          title="Dismiss. It comes back if your review is re-requested or new commits are pushed."
+        >
+          <Icon name="X" className="size-3.5" />
+        </button>
       )}
       <a
         href={props.dashboard}
@@ -767,11 +789,27 @@ function ReviewRow(props: {
   );
 }
 
+const QUIET_MS = 14 * 24 * 60 * 60 * 1000;
+
+function lastActivity(item: ReviewItem): number | null {
+  const times = [item.updatedAt, item.lastCommitAt, item.requestedAt]
+    .filter((time): time is string => time !== null)
+    .map((time) => Date.parse(time))
+    .filter((time) => Number.isFinite(time));
+  return times.length === 0 ? null : Math.max(...times);
+}
+
 function ReviewSection(props: { ctx: Ctx; reviews: ReviewsState | null; now: number }) {
   const [depsOpen, setDepsOpen] = useState(false);
   if (props.reviews === null || props.reviews.items.length === 0) return null;
   const { items, verdicts, fetchedAt } = props.reviews;
+  const quietSince = (item: ReviewItem): number | null => {
+    const at = lastActivity(item);
+    return at !== null && props.now - at >= QUIET_MS ? at : null;
+  };
+  const dismiss = (keys: string[]) => void props.ctx.rpc.call("reviews_dismiss", { keys });
   const prs = items.filter((item) => !item.deps);
+  const quiet = prs.filter((item) => quietSince(item) !== null);
   const deps = items.filter((item) => item.deps);
   const depsThreadId = deps.map((item) => item.threadId).filter((id): id is string => id !== null).at(-1) ?? null;
   const collapseKey = "section:reviews";
@@ -804,8 +842,23 @@ function ReviewSection(props: { ctx: Ctx; reviews: ReviewsState | null; now: num
               verdict={verdicts[item.key]}
               requestedAt={item.requestedAt}
               now={props.now}
+              quietSince={quietSince(item)}
+              onDismiss={() => dismiss([item.key])}
             />
           ))}
+          {quiet.length === 0 ? null : (
+            <li>
+              <button
+                type="button"
+                onClick={() => dismiss(quiet.map((item) => item.key))}
+                className="flex h-7 w-full items-center gap-1.5 rounded-md pl-2 text-left text-xs text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                title="Hide every PR with no activity for 2 weeks or more. Each comes back if your review is re-requested or new commits are pushed."
+              >
+                <Icon name="BellOff" className="size-3.5" />
+                Dismiss {quiet.length} quiet for 2+ weeks
+              </button>
+            </li>
+          )}
           {deps.length === 0 ? null : (
             <ReviewRow
               ctx={props.ctx}
@@ -845,6 +898,8 @@ function ReviewSection(props: { ctx: Ctx; reviews: ReviewsState | null; now: num
                   verdict={verdicts[item.key]}
                   requestedAt={item.requestedAt}
                   now={props.now}
+                  quietSince={quietSince(item)}
+                  onDismiss={() => dismiss([item.key])}
                   indent
                 />
               ))

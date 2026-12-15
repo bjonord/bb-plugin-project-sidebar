@@ -186,6 +186,8 @@ const items = open.map((pr) => {
     deps: isDeps(pr),
     threadId: (isDeps(pr) ? state.deps[key] : state.prs[key]?.threadId) ?? null,
     requestedAt: pr.requestedAt ?? null,
+    updatedAt: pr.updatedAt ?? null,
+    lastCommitAt: pr.lastCommitAt ?? null,
   };
 });
 
