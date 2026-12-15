@@ -154,13 +154,44 @@ export default async function plugin(bb: BbPluginApi) {
     return parsed.success ? parsed.data : structuredClone(EMPTY_REVIEWS);
   }
 
+  // A review thread is hidden from the regular list only while its PR is a row here.
+  // Once the PR leaves (approved, merged, closed, no longer asks for me) the thread
+  // would drop into the regular list, so archive it instead. A thread that is still
+  // working is retried on the next sync tick.
+  const retiring = new Set<string>();
+  async function retireThreads() {
+    for (const threadId of [...retiring]) {
+      try {
+        type Row = { status?: string; archivedAt?: number | null };
+        const raw = (await bb.sdk.threads.get({ threadId })) as Row & { thread?: Row };
+        const thread = raw.thread ?? raw;
+        if (thread.archivedAt != null) {
+          retiring.delete(threadId);
+          continue;
+        }
+        if (thread.status === "active" || thread.status === "starting") continue;
+        await bb.sdk.threads.archive({ threadId });
+        retiring.delete(threadId);
+        bb.log.info(`archived review thread ${threadId}: its PR left the review queue`);
+      } catch (error) {
+        bb.log.warn(`could not archive review thread ${threadId}: ${String(error)}`);
+        retiring.delete(threadId);
+      }
+    }
+  }
+
   let reviewQueue: Promise<unknown> = Promise.resolve();
   function mutateReviews(change: (reviews: ReviewsState) => void): Promise<ReviewsState> {
     const next = reviewQueue.then(async () => {
       const reviews = await readReviews();
+      const before = new Set(reviews.items.map((item) => item.threadId).filter((t): t is string => t !== null));
       change(reviews);
       await bb.storage.kv.set(REVIEWS_KEY, reviews);
       bb.realtime.publish(REVIEWS_CHANGED, {});
+      const after = new Set(reviews.items.map((item) => item.threadId).filter((t): t is string => t !== null));
+      for (const threadId of before) if (!after.has(threadId)) retiring.add(threadId);
+      for (const threadId of after) retiring.delete(threadId);
+      if (retiring.size > 0) void retireThreads();
       return reviews;
     });
     reviewQueue = next.catch(() => undefined);
@@ -262,6 +293,7 @@ export default async function plugin(bb: BbPluginApi) {
         await followQueue(signal).catch((error: unknown) => {
           if (!signal.aborted) bb.log.warn(`review queue sync failed: ${String(error)}`);
         });
+        if (retiring.size > 0) await retireThreads();
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, 30_000);
           signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
