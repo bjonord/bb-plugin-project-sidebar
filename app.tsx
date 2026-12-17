@@ -773,6 +773,8 @@ function ReviewRow(props: {
   leading?: ReactNode;
   /** Last activity (ms) when the PR has been quiet for QUIET_MS or more. */
   quietSince?: number | null;
+  /** Re-requested after my review with nothing pushed since; holds that review's state. */
+  noNewCommits?: string | null;
   onDismiss?: () => void;
 }) {
   const navigate = useBbNavigate();
@@ -800,13 +802,22 @@ function ReviewRow(props: {
     >
       {isActive ? <span className="absolute inset-y-1 left-0 w-[3px] rounded-full bg-primary" /> : null}
       {props.leading}
-      <Icon
-        name={busy ? "Loader2" : props.icon}
-        className={cn("size-3.5 shrink-0 text-muted-foreground", busy && "animate-spin")}
-      />
-      <span className={cn("min-w-0 flex-1 truncate", props.quietSince != null && "text-muted-foreground")}>
+      {busy ? (
+        <span aria-label="Working" className="size-3 shrink-0 animate-spin rounded-full border border-muted-foreground/40 border-t-muted-foreground" />
+      ) : (
+        <Icon name={props.icon} className="size-3.5 shrink-0 text-muted-foreground" />
+      )}
+      <span className={cn("min-w-0 flex-1 truncate", (props.quietSince != null || props.noNewCommits != null) && "text-muted-foreground")}>
         {props.title}
       </span>
+      {props.noNewCommits == null ? null : (
+        <span
+          className="shrink-0 rounded-full bg-muted px-1.5 text-[10px] font-medium text-muted-foreground"
+          title={`Re-requested, but nothing was pushed since your last review (${props.noNewCommits.toLowerCase().replace(/_/g, " ")})`}
+        >
+          no new commits
+        </span>
+      )}
       {verdict === null ? null : (
         <span className={cn("shrink-0 rounded px-1 text-[10px] font-medium", verdict.className)}>{verdict.label}</span>
       )}
@@ -842,7 +853,7 @@ function ReviewRow(props: {
         className="hidden shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground group-hover/row:block"
         title="Open in the review dashboard"
       >
-        <Icon name="LayoutDashboard" className="size-3.5" />
+        <Icon name="ExternalLink" className="size-3.5" />
       </a>
     </li>
   );
@@ -902,6 +913,7 @@ function ReviewSection(props: { ctx: Ctx; reviews: ReviewsState | null; now: num
               requestedAt={item.requestedAt}
               now={props.now}
               quietSince={quietSince(item)}
+              noNewCommits={item.noNewCommits ? (item.myLastReview ?? "reviewed") : null}
               onDismiss={() => dismiss([item.key])}
             />
           ))}

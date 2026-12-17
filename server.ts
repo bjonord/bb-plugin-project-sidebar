@@ -46,6 +46,8 @@ const reviewSchema = z.object({
   requestedAt: z.string().max(40).nullable(),
   updatedAt: z.string().max(40).nullable().default(null),
   lastCommitAt: z.string().max(40).nullable().default(null),
+  myLastReview: z.string().max(40).nullable().default(null),
+  noNewCommits: z.boolean().default(false),
 });
 const verdictSchema = z.enum(["approve", "comments", "changes", "discuss"]);
 const reviewsSchema = z.object({

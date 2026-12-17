@@ -200,6 +200,9 @@ const items = open.map((pr) => {
     requestedAt: pr.requestedAt ?? null,
     updatedAt: pr.updatedAt ?? null,
     lastCommitAt: pr.lastCommitAt ?? null,
+    // Re-requested after I reviewed, but nothing was pushed since that review.
+    myLastReview: pr.myLastReview ?? null,
+    noNewCommits: Boolean(pr.myLastReview) && !pr.newCommitsSinceMyReview,
   };
 });
 
