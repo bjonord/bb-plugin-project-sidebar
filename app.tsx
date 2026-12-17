@@ -103,8 +103,8 @@ function toActionTarget(thread: PluginSidebarThread): PluginThreadActionTarget {
 }
 
 /** Section and project headers: small caps labels, so they never read as thread rows. */
-const HEADER_TEXT = "text-[11px] font-semibold uppercase tracking-wide text-muted-foreground";
-const COUNT_PILL = "rounded-full bg-muted px-1.5 text-[10px] font-medium tabular-nums text-muted-foreground";
+const HEADER_TEXT = "text-[12px] font-semibold uppercase tracking-wide text-muted-foreground";
+const COUNT_PILL = "rounded-full bg-muted px-1.5 text-[11px] font-medium tabular-nums text-muted-foreground";
 
 /** Thread rows: left edge of the status slot at depth 0, and the indent per level. */
 const ROW_BASE_PX = 18;
@@ -130,7 +130,7 @@ function ProjectAvatar(props: { name: string }) {
   return (
     <span
       className={cn(
-        "flex size-5 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold",
+        "flex size-5 shrink-0 items-center justify-center rounded-md text-[12px] font-semibold",
         AVATAR_TONES[hash % AVATAR_TONES.length],
       )}
       aria-hidden
@@ -236,7 +236,7 @@ function SnoozeMenu(props: { rpc: Rpc; thread: PluginSidebarThread; onOpenChange
             onSelect={() => void snoozeThreads(props.rpc, [props.thread], choice.id)}
           >
             <span className="flex-1">{choice.label}</span>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-[13px] text-muted-foreground">
               {formatSnoozeUntil(snoozeUntil(choice.id))}
             </span>
           </DropdownMenuItem>
@@ -308,7 +308,7 @@ const ThreadRow = memo(function ThreadRow(props: {
   return (
     <li>
       {props.prefixLabel ? (
-        <div className="truncate pb-0.5 pt-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70" style={{ paddingLeft: rowPadding(depth) + 22 }}>
+        <div className="truncate pb-0.5 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/70" style={{ paddingLeft: rowPadding(depth) + 22 }}>
           {props.prefixLabel}
         </div>
       ) : null}
@@ -348,7 +348,7 @@ const ThreadRow = memo(function ThreadRow(props: {
           aria-label={thread.displayTitle}
           aria-keyshortcuts={shortcut?.ariaKeyshortcuts}
           className={cn(
-            "group/row relative flex h-7 items-center gap-1.5 rounded-md pr-1.5 text-[13px] text-foreground no-underline outline-none",
+            "group/row relative flex h-7 items-center gap-1.5 rounded-md pr-1.5 text-[14px] text-foreground no-underline outline-none",
             "hover:bg-accent/60 focus-visible:ring-1 focus-visible:ring-ring",
             active && "bg-primary/10 font-medium text-primary hover:bg-primary/15",
             thread.isUnread && !active && "bg-emerald-500/10 hover:bg-emerald-500/15",
@@ -409,7 +409,7 @@ const ThreadRow = memo(function ThreadRow(props: {
           </span>
           <span
             className={cn(
-              "w-7 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground/70",
+              "w-7 shrink-0 text-right text-[12px] tabular-nums text-muted-foreground/70",
               menuOpen ? "hidden" : "group-hover/row:hidden group-focus-within/row:hidden",
             )}
             title={shortcut === null ? `Last activity ${new Date(thread.latestAttentionAt).toLocaleString()}` : undefined}
@@ -515,7 +515,7 @@ function ProjectSection(props: { ctx: Ctx; group: ProjectGroup; now: number; pin
           }
         }}
         className={cn(
-          "group/project flex h-8 items-center gap-1.5 rounded-md px-1 text-[13px] font-semibold text-foreground",
+          "group/project flex h-8 items-center gap-1.5 rounded-md px-1 text-[14px] font-semibold text-foreground",
           "hover:bg-accent/40",
           dropActive && "bg-primary/10 ring-1 ring-primary",
         )}
@@ -540,7 +540,7 @@ function ProjectSection(props: { ctx: Ctx; group: ProjectGroup; now: number; pin
                 setRenaming(false);
               }
             }}
-            className="h-5 min-w-0 flex-1 rounded border border-border bg-background px-1 text-xs normal-case tracking-normal text-foreground outline-none"
+            className="h-5 min-w-0 flex-1 rounded border border-border bg-background px-1 text-[13px] normal-case tracking-normal text-foreground outline-none"
           />
         ) : (
           <button
@@ -584,14 +584,14 @@ function ProjectSection(props: { ctx: Ctx; group: ProjectGroup; now: number; pin
         </span>
       </div>
       {collapsed ? null : group.entries.length === 0 ? (
-        <p className="py-1 text-xs text-muted-foreground/70" style={{ paddingLeft: rowPadding(0) }}>No threads</p>
+        <p className="py-1 text-[13px] text-muted-foreground/70" style={{ paddingLeft: rowPadding(0) }}>No threads</p>
       ) : (
         <ul className="relative flex flex-col">
           <GuideLine left={12} />
           {group.entries.map((entry) =>
             "kind" in entry ? (
               <li key={entry.key}>
-                <div className="flex h-7 items-center gap-1.5 text-[13px] text-muted-foreground" style={{ paddingLeft: rowPadding(0) }} title={entry.label}>
+                <div className="flex h-7 items-center gap-1.5 text-[14px] text-muted-foreground" style={{ paddingLeft: rowPadding(0) }} title={entry.label}>
                   <span className="flex size-4 shrink-0 items-center justify-center">
                     <Icon name="GitBranch" className="size-3.5" />
                   </span>
@@ -655,7 +655,7 @@ function SnoozedList(props: { ctx: Ctx; items: { thread: PluginSidebarThread; sn
   return (
     <ul className="flex flex-col">
       {props.items.map(({ thread, snooze }) => (
-        <li key={thread.id} className="group/row flex h-7 items-center gap-1.5 rounded-md pl-2 pr-1.5 text-[13px] text-muted-foreground hover:bg-accent/60">
+        <li key={thread.id} className="group/row flex h-7 items-center gap-1.5 rounded-md pl-2 pr-1.5 text-[14px] text-muted-foreground hover:bg-accent/60">
           <Icon name="Clock" className="size-3.5 shrink-0" />
           <a
             href={thread.href}
@@ -668,10 +668,10 @@ function SnoozedList(props: { ctx: Ctx; items: { thread: PluginSidebarThread; sn
           >
             {thread.displayTitle}
           </a>
-          <span className="shrink-0 text-[11px] group-hover/row:hidden">{formatSnoozeUntil(snooze.until)}</span>
+          <span className="shrink-0 text-[12px] group-hover/row:hidden">{formatSnoozeUntil(snooze.until)}</span>
           <button
             type="button"
-            className="hidden shrink-0 rounded px-1.5 text-[11px] text-foreground hover:bg-accent group-hover/row:block"
+            className="hidden shrink-0 rounded px-1.5 text-[12px] text-foreground hover:bg-accent group-hover/row:block"
             onClick={() => void props.ctx.rpc.call("wake", { threadIds: [thread.id] })}
           >
             Wake
@@ -703,18 +703,18 @@ function RecentlyArchived(props: { ctx: Ctx; limit: ArchivedLimit }) {
   }, [archived, recent.length, props.limit]);
 
   if (archived?.status === "loading" && recent.length === 0) {
-    return <p className="py-1 pl-7 text-xs text-muted-foreground">Loading…</p>;
+    return <p className="py-1 pl-7 text-[13px] text-muted-foreground">Loading…</p>;
   }
-  if (recent.length === 0) return <p className="py-1 pl-7 text-xs text-muted-foreground/70">Nothing archived</p>;
+  if (recent.length === 0) return <p className="py-1 pl-7 text-[13px] text-muted-foreground/70">Nothing archived</p>;
   return (
     <ul className="flex flex-col">
       {recent.map((thread) => (
-        <li key={thread.id} className="group/row flex h-7 items-center gap-1.5 rounded-md pl-2 pr-1.5 text-[13px] text-muted-foreground hover:bg-accent/60">
+        <li key={thread.id} className="group/row flex h-7 items-center gap-1.5 rounded-md pl-2 pr-1.5 text-[14px] text-muted-foreground hover:bg-accent/60">
           <Icon name="Archive" className="size-3.5 shrink-0" />
           <span className="min-w-0 flex-1 truncate">{thread.displayTitle}</span>
           <button
             type="button"
-            className="hidden shrink-0 items-center gap-1 rounded px-1.5 text-[11px] text-foreground hover:bg-accent group-hover/row:flex"
+            className="hidden shrink-0 items-center gap-1 rounded px-1.5 text-[12px] text-foreground hover:bg-accent group-hover/row:flex"
             onClick={() =>
               props.ctx.sdk.threads.unarchive({ threadId: thread.id }).then(
                 () => toast(`Restored "${thread.displayTitle}"`),
@@ -766,7 +766,7 @@ function IncidentSection(props: { ctx: Ctx; nodes: ThreadNode[]; now: number }) 
           props.ctx.dropThread(threadId, { kind: "incident" });
         }}
         className={cn(
-          "flex h-7 items-center gap-1.5 rounded-t-md px-2 text-xs font-semibold tracking-wide text-red-500",
+          "flex h-7 items-center gap-1.5 rounded-t-md px-2 text-[13px] font-semibold tracking-wide text-red-500",
           dropActive && "bg-red-500/15",
         )}
       >
@@ -775,7 +775,7 @@ function IncidentSection(props: { ctx: Ctx; nodes: ThreadNode[]; now: number }) 
         {props.nodes.length > 0 ? <span className="font-normal">{props.nodes.length}</span> : null}
       </div>
       {props.nodes.length === 0 ? (
-        <p className="px-2 pb-1 text-xs text-red-500/80">Drop a thread here</p>
+        <p className="px-2 pb-1 text-[13px] text-red-500/80">Drop a thread here</p>
       ) : (
         <ThreadList ctx={props.ctx} nodes={props.nodes} depth={0} container={INCIDENT_CONTAINER} now={props.now} />
       )}
@@ -843,7 +843,7 @@ function ReviewRow(props: {
   return (
     <li
       className={cn(
-        "group/row relative flex h-7 cursor-pointer items-center gap-1.5 rounded-md pr-1.5 text-[13px] hover:bg-accent/60",
+        "group/row relative flex h-7 cursor-pointer items-center gap-1.5 rounded-md pr-1.5 text-[14px] hover:bg-accent/60",
         props.indent ? "pl-7" : "pl-2",
         isActive && "bg-primary/15 ring-1 ring-primary/30",
       )}
@@ -862,21 +862,21 @@ function ReviewRow(props: {
       </span>
       {props.noNewCommits == null ? null : (
         <span
-          className="shrink-0 rounded-full bg-muted px-1.5 text-[10px] font-medium text-muted-foreground"
+          className="shrink-0 rounded-full bg-muted px-1.5 text-[11px] font-medium text-muted-foreground"
           title={`Re-requested, but nothing was pushed since your last review (${props.noNewCommits.toLowerCase().replace(/_/g, " ")})`}
         >
           no new commits
         </span>
       )}
       {verdict === null ? null : (
-        <span className={cn("shrink-0 rounded px-1 text-[10px] font-medium", verdict.className)}>{verdict.label}</span>
+        <span className={cn("shrink-0 rounded px-1 text-[11px] font-medium", verdict.className)}>{verdict.label}</span>
       )}
       {props.quietSince != null ? (
-        <span className="shrink-0 text-[11px] text-amber-600 group-hover/row:hidden dark:text-amber-400">
+        <span className="shrink-0 text-[12px] text-amber-600 group-hover/row:hidden dark:text-amber-400">
           {relativeTime(props.quietSince, props.now)} quiet
         </span>
       ) : props.requestedAt === null ? null : (
-        <span className="shrink-0 text-[11px] text-muted-foreground group-hover/row:hidden">
+        <span className="shrink-0 text-[12px] text-muted-foreground group-hover/row:hidden">
           {relativeTime(Date.parse(props.requestedAt), props.now)}
         </span>
       )}
@@ -972,7 +972,7 @@ function ReviewSection(props: { ctx: Ctx; reviews: ReviewsState | null; now: num
               <button
                 type="button"
                 onClick={() => dismiss(quiet.map((item) => item.key))}
-                className="flex h-7 w-full items-center gap-1.5 rounded-md pl-2 text-left text-xs text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                className="flex h-7 w-full items-center gap-1.5 rounded-md pl-2 text-left text-[13px] text-muted-foreground hover:bg-accent/60 hover:text-foreground"
                 title="Hide every PR with no activity for 2 weeks or more. Each comes back if your review is re-requested or new commits are pushed."
               >
                 <Icon name="BellOff" className="size-3.5" />
@@ -1046,14 +1046,14 @@ function AttentionBar(props: { ctx: Ctx; attention: PluginSidebarThread[] }) {
     <button
       type="button"
       onClick={jump}
-      className="mb-1 flex h-7 w-full items-center gap-1.5 rounded-md bg-amber-500/10 px-2 text-xs font-medium text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
+      className="mb-1 flex h-7 w-full items-center gap-1.5 rounded-md bg-amber-500/10 px-2 text-[13px] font-medium text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
       title="Jump to the next thread that needs attention"
     >
       <Icon name="BellDot" className="size-3.5" />
       <span className="flex-1 text-left">
         {count === 1 ? "1 thread needs attention" : `${count} threads need attention`}
       </span>
-      <span className="text-[11px] opacity-80">Jump</span>
+      <span className="text-[12px] opacity-80">Jump</span>
     </button>
   );
 }
@@ -1092,10 +1092,10 @@ function ProjectSidebar(props: PluginThreadListProps) {
   }, [model, rpc]);
 
   if (status === "loading" || state === null || model === null) {
-    return <p className="p-3 text-xs text-muted-foreground">Loading threads…</p>;
+    return <p className="p-3 text-[13px] text-muted-foreground">Loading threads…</p>;
   }
   if (status === "error") {
-    return <p className="p-3 text-xs text-destructive">Could not load threads.</p>;
+    return <p className="p-3 text-[13px] text-destructive">Could not load threads.</p>;
   }
 
   const dropThread = (draggedId: string, target: DropTarget) => {
@@ -1189,7 +1189,7 @@ function ProjectSidebar(props: PluginThreadListProps) {
             title={state.hidePrivate ? "Show private threads" : "Hide private threads"}
             aria-pressed={state.hidePrivate}
             className={cn(
-              "flex h-6 items-center gap-1 rounded-md px-2 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground",
+              "flex h-6 items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground",
               state.hidePrivate && "bg-accent/60 text-foreground",
             )}
           >
@@ -1213,7 +1213,7 @@ function ProjectSidebar(props: PluginThreadListProps) {
       {model.projects.map((group) => (
         <ProjectSection key={group.project.id} ctx={ctx} group={group} now={now} pinnedOrder={pinnedOrder} />
       ))}
-      {isEmpty ? <p className="p-3 text-xs text-muted-foreground">No active threads.</p> : null}
+      {isEmpty ? <p className="p-3 text-[13px] text-muted-foreground">No active threads.</p> : null}
       {model.snoozed.length > 0 ? (
         <CollapsibleSection ctx={ctx} stateKey="section:snoozed" title="Snoozed" count={model.snoozed.length} defaultCollapsed>
           <SnoozedList ctx={ctx} items={model.snoozed} />
@@ -1232,7 +1232,7 @@ function ProjectSidebar(props: PluginThreadListProps) {
                 type="button"
                 onClick={() => void rpc.call("set_archived_limit", { limit })}
                 className={cn(
-                  "rounded px-1.5 text-[11px]",
+                  "rounded px-1.5 text-[12px]",
                   state.archivedLimit === limit ? "bg-accent text-foreground" : "hover:bg-accent/60",
                 )}
               >
