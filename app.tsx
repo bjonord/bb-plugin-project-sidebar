@@ -102,6 +102,35 @@ function toActionTarget(thread: PluginSidebarThread): PluginThreadActionTarget {
   };
 }
 
+/** Section and project headers: small caps labels, so they never read as thread rows. */
+const HEADER_TEXT = "text-[11px] font-semibold uppercase tracking-wide text-muted-foreground";
+const COUNT_PILL = "rounded-full bg-muted px-1.5 text-[10px] font-medium tabular-nums text-muted-foreground";
+
+const PREFIX = /^(.{2,24}?)\s*(?::|\s[-–]\s)\s*(\S.*)$/;
+
+/**
+ * Threads in a row that share a lead-in ("AI week: ...", "BB - ...") show it once as a
+ * label above the run, and each title drops it. Order is kept; only consecutive runs count.
+ */
+function sharedPrefixes(nodes: ThreadNode[]): Map<string, { label?: string; title: string }> {
+  const out = new Map<string, { label?: string; title: string }>();
+  const parsed = nodes.map((node) => {
+    const match = PREFIX.exec(node.thread.displayTitle ?? "");
+    return match ? { id: node.thread.id, key: match[1]!.trim().toLowerCase(), label: match[1]!.trim(), rest: match[2]! } : null;
+  });
+  let i = 0;
+  while (i < parsed.length) {
+    const first = parsed[i];
+    let j = i + 1;
+    while (first && j < parsed.length && parsed[j]?.key === first.key) j++;
+    if (first && j - i >= 2) {
+      for (let k = i; k < j; k++) out.set(parsed[k]!.id, { label: k === i ? first.label : undefined, title: parsed[k]!.rest });
+    }
+    i = j;
+  }
+  return out;
+}
+
 function relativeTime(at: number, now: number): string {
   const minutes = Math.max(0, Math.round((now - at) / 60000));
   if (minutes < 1) return "now";
@@ -186,6 +215,9 @@ const ThreadRow = memo(function ThreadRow(props: {
   container: string;
   siblings: string[];
   now: number;
+  /** Title without a lead-in shared with neighbouring rows, and that lead-in on the first of them. */
+  shortTitle?: string;
+  prefixLabel?: string;
 }) {
   const { ctx, node, depth } = props;
   const { thread } = node;
@@ -228,9 +260,15 @@ const ThreadRow = memo(function ThreadRow(props: {
 
   return (
     <li>
+      {props.prefixLabel ? (
+        <div className="truncate pb-0.5 pt-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70" style={{ paddingLeft: 28 + depth * 12 }}>
+          {props.prefixLabel}
+        </div>
+      ) : null}
       <ThreadActionsContextMenu thread={target}>
         <a
           href={thread.href}
+          title={thread.displayTitle}
           onClick={open}
           draggable
           onDragStart={(event) => {
@@ -263,13 +301,13 @@ const ThreadRow = memo(function ThreadRow(props: {
           aria-label={thread.displayTitle}
           aria-keyshortcuts={shortcut?.ariaKeyshortcuts}
           className={cn(
-            "group/row relative flex h-7 items-center gap-1.5 rounded-md pr-1.5 text-[13px] text-foreground/90 no-underline outline-none",
+            "group/row relative flex h-7 items-center gap-1.5 rounded-md pr-1.5 text-[13px] text-foreground no-underline outline-none",
             "hover:bg-accent/60 focus-visible:ring-1 focus-visible:ring-ring",
             active && "bg-primary/15 font-medium text-foreground ring-1 ring-inset ring-primary/40 hover:bg-primary/20",
             thread.isUnread && !active && "bg-emerald-500/10 hover:bg-emerald-500/15",
             zone === "nest" && "ring-1 ring-primary bg-primary/10",
           )}
-          style={{ paddingLeft: 16 + depth * 10 }}
+          style={{ paddingLeft: 6 + depth * 12 }}
         >
           {active ? (
             <span className="pointer-events-none absolute inset-y-1 left-0 w-[3px] rounded-full bg-primary" aria-hidden />
@@ -278,24 +316,40 @@ const ThreadRow = memo(function ThreadRow(props: {
           ) : null}
           {zone === "before" ? <span className="pointer-events-none absolute inset-x-1 top-0 h-0.5 rounded bg-primary" /> : null}
           {zone === "after" ? <span className="pointer-events-none absolute inset-x-1 bottom-0 h-0.5 rounded bg-primary" /> : null}
-          {node.children.length > 0 ? (
-            <IconButton
-              icon="ChevronRight"
-              label={collapsed ? "Expand sub-threads" : "Collapse sub-threads"}
-              className={cn("size-4 transition-transform", !collapsed && "rotate-90")}
-              onClick={() => void ctx.rpc.call("set_collapsed", { key: collapseKey, collapsed: !collapsed })}
-            />
-          ) : (
-            <span className="size-4 shrink-0" aria-hidden />
-          )}
-          <span className="flex size-4 shrink-0 items-center justify-center" aria-label={status.label ?? undefined}>
-            <ThreadStatusGlyph indicator={status.indicator} rowStatus={status.rowStatus} size="compact" />
-          </span>
+          {/* One slot for status and the sub-thread chevron, so titles start further left.
+              An idle parent shows its chevron; a busy one swaps the glyph for it on hover. */}
+          {(() => {
+            const hasChildren = node.children.length > 0;
+            const idle = status.indicator === "none";
+            const chevron = hasChildren ? (
+              <IconButton
+                icon="ChevronRight"
+                label={collapsed ? "Expand sub-threads" : "Collapse sub-threads"}
+                className={cn("size-4 transition-transform", !collapsed && "rotate-90", !idle && "hidden group-hover/row:flex")}
+                onClick={() => void ctx.rpc.call("set_collapsed", { key: collapseKey, collapsed: !collapsed })}
+              />
+            ) : null;
+            return (
+              <>
+                {chevron}
+                {hasChildren && idle ? null : (
+                  <span
+                    className={cn("flex size-4 shrink-0 items-center justify-center", hasChildren && "group-hover/row:hidden")}
+                    aria-label={status.label ?? undefined}
+                  >
+                    <ThreadStatusGlyph indicator={status.indicator} rowStatus={status.rowStatus} size="compact" />
+                  </span>
+                )}
+              </>
+            );
+          })()}
           <span className={cn("min-w-0 flex-1 truncate", thread.isUnread && "font-semibold text-foreground")}>
-            <ThreadTitle threadId={thread.id} />
+            {props.shortTitle !== undefined ? props.shortTitle : <ThreadTitle threadId={thread.id} />}
           </span>
           {collapsed && node.children.length > 0 ? (
-            <span className="shrink-0 text-[11px] text-muted-foreground">+{hiddenChildren.length}</span>
+            <span className={cn(COUNT_PILL, "shrink-0")} title={`${hiddenChildren.length} hidden sub-thread${hiddenChildren.length === 1 ? "" : "s"}`}>
+              +{hiddenChildren.length}
+            </span>
           ) : null}
           <span
             className={cn(
@@ -310,9 +364,10 @@ const ThreadRow = memo(function ThreadRow(props: {
           </span>
           <span
             className={cn(
-              "shrink-0 text-[11px] tabular-nums text-muted-foreground",
+              "w-7 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground/70",
               menuOpen ? "hidden" : "group-hover/row:hidden group-focus-within/row:hidden",
             )}
+            title={shortcut === null ? `Last activity ${new Date(thread.latestAttentionAt).toLocaleString()}` : undefined}
           >
             {shortcut !== null ? (
               <kbd className="rounded border border-border px-1 font-sans">{shortcut.label}</kbd>
@@ -331,6 +386,7 @@ const ThreadRow = memo(function ThreadRow(props: {
 
 function ThreadList(props: { ctx: Ctx; nodes: ThreadNode[]; depth: number; container: string; now: number }) {
   const siblings = props.nodes.map((n) => n.thread.id);
+  const prefixes = useMemo(() => sharedPrefixes(props.nodes), [props.nodes]);
   return (
     <ul className="flex flex-col">
       {props.nodes.map((node) => (
@@ -342,6 +398,8 @@ function ThreadList(props: { ctx: Ctx; nodes: ThreadNode[]; depth: number; conta
           container={props.container}
           siblings={siblings}
           now={props.now}
+          shortTitle={prefixes.get(node.thread.id)?.title}
+          prefixLabel={prefixes.get(node.thread.id)?.label}
         />
       ))}
     </ul>
@@ -380,7 +438,7 @@ function ProjectSection(props: { ctx: Ctx; group: ProjectGroup; now: number; pin
   };
 
   return (
-    <section className="mt-2" data-sidebar-project-id={project.id}>
+    <section className="mt-3" data-sidebar-project-id={project.id}>
       <div
         draggable={group.pinned && !renaming}
         onDragStart={(event) => {
@@ -410,7 +468,8 @@ function ProjectSection(props: { ctx: Ctx; group: ProjectGroup; now: number; pin
           }
         }}
         className={cn(
-          "group/project flex h-7 items-center gap-1 rounded-md px-1 text-xs font-medium text-muted-foreground",
+          "group/project flex h-7 items-center gap-1 rounded-md px-1",
+          HEADER_TEXT,
           "hover:bg-accent/40",
           dropActive && "bg-primary/10 ring-1 ring-primary",
         )}
@@ -434,12 +493,12 @@ function ProjectSection(props: { ctx: Ctx; group: ProjectGroup; now: number; pin
                 setRenaming(false);
               }
             }}
-            className="h-5 min-w-0 flex-1 rounded border border-border bg-background px-1 text-xs text-foreground outline-none"
+            className="h-5 min-w-0 flex-1 rounded border border-border bg-background px-1 text-xs normal-case tracking-normal text-foreground outline-none"
           />
         ) : (
           <button
             type="button"
-            className="min-w-0 flex-1 truncate text-left"
+            className="min-w-0 flex-1 truncate text-left uppercase"
             onClick={() => void ctx.rpc.call("set_collapsed", { key: collapseKey, collapsed: !collapsed })}
             onDoubleClick={() => {
               if (project.isPersonal) return;
@@ -453,7 +512,7 @@ function ProjectSection(props: { ctx: Ctx; group: ProjectGroup; now: number; pin
         )}
         {group.pinned ? <Icon name="Star" className="size-3 shrink-0 text-muted-foreground/70 group-hover/project:hidden" /> : null}
         {collapsed && group.threadCount > 0 ? (
-          <span className="text-[11px] font-normal group-hover/project:hidden">{group.threadCount}</span>
+          <span className={cn(COUNT_PILL, "group-hover/project:hidden")}>{group.threadCount}</span>
         ) : null}
         <span className="hidden items-center gap-0.5 group-hover/project:flex">
           {!project.isPersonal ? (
@@ -522,17 +581,17 @@ function CollapsibleSection(props: {
   const collapsed = (props.defaultCollapsed ?? false) !== (stored === true);
   return (
     <section className="mt-3 border-t border-border/60 pt-2">
-      <div className="flex h-7 items-center gap-1 px-1 text-xs font-medium text-muted-foreground">
+      <div className={cn("flex h-7 items-center gap-1 px-1", HEADER_TEXT)}>
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-center gap-1 text-left"
+          className="flex min-w-0 flex-1 items-center gap-1 text-left uppercase"
           onClick={() =>
             void props.ctx.rpc.call("set_collapsed", { key: props.stateKey, collapsed: stored !== true })
           }
         >
           <Icon name="ChevronRight" className={cn("size-3.5 transition-transform", !collapsed && "rotate-90")} />
           <span className="truncate">{props.title}</span>
-          {props.count !== undefined ? <span className="font-normal">{props.count}</span> : null}
+          {props.count !== undefined ? <span className={COUNT_PILL}>{props.count}</span> : null}
         </button>
         {collapsed ? null : props.trailing}
       </div>
@@ -819,14 +878,14 @@ function ReviewSection(props: { ctx: Ctx; reviews: ReviewsState | null; now: num
     <section className="mb-2">
       <button
         type="button"
-        className="flex h-7 w-full items-center gap-1 px-1 text-left text-xs font-medium text-muted-foreground"
+        className={cn("flex h-7 w-full items-center gap-1 px-1 text-left", HEADER_TEXT)}
         onClick={() => void props.ctx.rpc.call("set_collapsed", { key: collapseKey, collapsed: !collapsed })}
         title={fetchedAt === null ? undefined : `Checked ${relativeTime(Date.parse(fetchedAt), props.now)} ago`}
       >
         <Icon name="ChevronRight" className={cn("size-3.5 transition-transform", !collapsed && "rotate-90")} />
         <Icon name="GitPullRequest" className="size-3.5" />
         <span className="flex-1">Review requests</span>
-        <span className="font-normal">{items.length}</span>
+        <span className={COUNT_PILL}>{items.length}</span>
       </button>
       {collapsed ? null : (
         <ul className="flex flex-col">
@@ -1082,7 +1141,7 @@ function ProjectSidebar(props: PluginThreadListProps) {
       <ReviewSection ctx={ctx} reviews={reviews} now={now} />
       {model.pinnedThreads.length > 0 ? (
         <section>
-          <div className="flex h-7 items-center gap-1 px-1 text-xs font-medium text-muted-foreground">
+          <div className={cn("flex h-7 items-center gap-1 px-1", HEADER_TEXT)}>
             <Icon name="Star" className="size-3.5" />
             <span>Pinned</span>
           </div>
