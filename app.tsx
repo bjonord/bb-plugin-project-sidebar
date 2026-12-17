@@ -106,6 +106,53 @@ function toActionTarget(thread: PluginSidebarThread): PluginThreadActionTarget {
 const HEADER_TEXT = "text-[11px] font-semibold uppercase tracking-wide text-muted-foreground";
 const COUNT_PILL = "rounded-full bg-muted px-1.5 text-[10px] font-medium tabular-nums text-muted-foreground";
 
+/** Thread rows: left edge of the status slot at depth 0, and the indent per level. */
+const ROW_BASE_PX = 18;
+const ROW_STEP_PX = 14;
+const rowPadding = (depth: number) => ROW_BASE_PX + depth * ROW_STEP_PX;
+
+/** Static class pairs so Tailwind keeps them; a project's tile colour comes from its name. */
+const AVATAR_TONES = [
+  "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+  "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+  "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+  "bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300",
+  "bg-teal-500/15 text-teal-700 dark:text-teal-300",
+  "bg-orange-500/15 text-orange-800 dark:text-orange-300",
+];
+
+function ProjectAvatar(props: { name: string }) {
+  let hash = 0;
+  for (const ch of props.name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const letter = props.name.trim().charAt(0).toUpperCase() || "?";
+  return (
+    <span
+      className={cn(
+        "flex size-5 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold",
+        AVATAR_TONES[hash % AVATAR_TONES.length],
+      )}
+      aria-hidden
+    >
+      {letter}
+    </span>
+  );
+}
+
+/** A thin vertical line down the left of a nested list, under its parent's chevron. */
+function GuideLine(props: { left: number }) {
+  return (
+    <li role="presentation" aria-hidden className="pointer-events-none absolute bottom-1 top-0 w-px bg-border" style={{ left: props.left }} />
+  );
+}
+
+function containsThread(entries: ProjectEntry[], id: string | null): boolean {
+  if (id === null) return false;
+  const walk = (nodes: ThreadNode[]): boolean => nodes.some((n) => n.thread.id === id || walk(n.children));
+  return entries.some((entry) => ("kind" in entry ? walk(entry.nodes) : walk([entry])));
+}
+
 const PREFIX = /^(.{2,24}?)\s*(?::|\s[-–]\s)\s*(\S.*)$/;
 
 /**
@@ -261,7 +308,7 @@ const ThreadRow = memo(function ThreadRow(props: {
   return (
     <li>
       {props.prefixLabel ? (
-        <div className="truncate pb-0.5 pt-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70" style={{ paddingLeft: 28 + depth * 12 }}>
+        <div className="truncate pb-0.5 pt-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70" style={{ paddingLeft: rowPadding(depth) + 22 }}>
           {props.prefixLabel}
         </div>
       ) : null}
@@ -303,15 +350,13 @@ const ThreadRow = memo(function ThreadRow(props: {
           className={cn(
             "group/row relative flex h-7 items-center gap-1.5 rounded-md pr-1.5 text-[13px] text-foreground no-underline outline-none",
             "hover:bg-accent/60 focus-visible:ring-1 focus-visible:ring-ring",
-            active && "bg-primary/15 font-medium text-foreground ring-1 ring-inset ring-primary/40 hover:bg-primary/20",
+            active && "bg-primary/10 font-medium text-primary hover:bg-primary/15",
             thread.isUnread && !active && "bg-emerald-500/10 hover:bg-emerald-500/15",
             zone === "nest" && "ring-1 ring-primary bg-primary/10",
           )}
-          style={{ paddingLeft: 6 + depth * 12 }}
+          style={{ paddingLeft: rowPadding(depth) }}
         >
-          {active ? (
-            <span className="pointer-events-none absolute inset-y-1 left-0 w-[3px] rounded-full bg-primary" aria-hidden />
-          ) : thread.isUnread ? (
+          {active ? null : thread.isUnread ? (
             <span className="pointer-events-none absolute inset-y-1 left-0 w-0.5 rounded-full bg-emerald-500" aria-hidden />
           ) : null}
           {zone === "before" ? <span className="pointer-events-none absolute inset-x-1 top-0 h-0.5 rounded bg-primary" /> : null}
@@ -343,7 +388,7 @@ const ThreadRow = memo(function ThreadRow(props: {
               </>
             );
           })()}
-          <span className={cn("min-w-0 flex-1 truncate", thread.isUnread && "font-semibold text-foreground")}>
+          <span className={cn("min-w-0 flex-1 truncate", thread.isUnread && !active && "font-semibold text-foreground")}>
             {props.shortTitle !== undefined ? props.shortTitle : <ThreadTitle threadId={thread.id} />}
           </span>
           {collapsed && node.children.length > 0 ? (
@@ -388,7 +433,8 @@ function ThreadList(props: { ctx: Ctx; nodes: ThreadNode[]; depth: number; conta
   const siblings = props.nodes.map((n) => n.thread.id);
   const prefixes = useMemo(() => sharedPrefixes(props.nodes), [props.nodes]);
   return (
-    <ul className="flex flex-col">
+    <ul className="relative flex flex-col">
+      {props.depth > 0 ? <GuideLine left={rowPadding(props.depth - 1) + 8} /> : null}
       {props.nodes.map((node) => (
         <ThreadRow
           key={node.thread.id}
@@ -420,6 +466,7 @@ function ProjectSection(props: { ctx: Ctx; group: ProjectGroup; now: number; pin
   const collapseKey = `p:${project.id}`;
   const collapsed = ctx.state.collapsed[collapseKey] === true;
   const siblings = group.entries.map(entryKey);
+  const holdsActive = useMemo(() => containsThread(group.entries, ctx.activeThreadId), [group.entries, ctx.activeThreadId]);
 
   const commitRename = () => {
     setRenaming(false);
@@ -468,8 +515,7 @@ function ProjectSection(props: { ctx: Ctx; group: ProjectGroup; now: number; pin
           }
         }}
         className={cn(
-          "group/project flex h-7 items-center gap-1 rounded-md px-1",
-          HEADER_TEXT,
+          "group/project flex h-8 items-center gap-1.5 rounded-md px-1 text-[13px] font-semibold text-foreground",
           "hover:bg-accent/40",
           dropActive && "bg-primary/10 ring-1 ring-primary",
         )}
@@ -480,6 +526,7 @@ function ProjectSection(props: { ctx: Ctx; group: ProjectGroup; now: number; pin
           className={cn("size-4 transition-transform", !collapsed && "rotate-90")}
           onClick={() => void ctx.rpc.call("set_collapsed", { key: collapseKey, collapsed: !collapsed })}
         />
+        <ProjectAvatar name={project.name} />
         {renaming ? (
           <input
             autoFocus
@@ -498,7 +545,7 @@ function ProjectSection(props: { ctx: Ctx; group: ProjectGroup; now: number; pin
         ) : (
           <button
             type="button"
-            className="min-w-0 flex-1 truncate text-left uppercase"
+            className={cn("min-w-0 flex-1 truncate text-left", holdsActive && "text-primary")}
             onClick={() => void ctx.rpc.call("set_collapsed", { key: collapseKey, collapsed: !collapsed })}
             onDoubleClick={() => {
               if (project.isPersonal) return;
@@ -537,14 +584,17 @@ function ProjectSection(props: { ctx: Ctx; group: ProjectGroup; now: number; pin
         </span>
       </div>
       {collapsed ? null : group.entries.length === 0 ? (
-        <p className="py-1 pl-7 text-xs text-muted-foreground/70">No threads</p>
+        <p className="py-1 text-xs text-muted-foreground/70" style={{ paddingLeft: rowPadding(0) }}>No threads</p>
       ) : (
-        <ul className="flex flex-col">
+        <ul className="relative flex flex-col">
+          <GuideLine left={12} />
           {group.entries.map((entry) =>
             "kind" in entry ? (
               <li key={entry.key}>
-                <div className="flex h-6 items-center gap-1.5 pl-4 text-[11px] text-muted-foreground" title={entry.label}>
-                  <Icon name="GitBranch" className="size-3 shrink-0" />
+                <div className="flex h-7 items-center gap-1.5 text-[13px] text-muted-foreground" style={{ paddingLeft: rowPadding(0) }} title={entry.label}>
+                  <span className="flex size-4 shrink-0 items-center justify-center">
+                    <Icon name="GitBranch" className="size-3.5" />
+                  </span>
                   <span className="truncate">{entry.label}</span>
                 </div>
                 <ThreadList ctx={ctx} nodes={entry.nodes} depth={1} container={workspaceContainer(entry.key)} now={props.now} />
